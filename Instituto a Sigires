@@ -1,0 +1,243 @@
+import customtkinter
+import pandas as pd
+from tkinter import filedialog, messagebox
+import threading
+import queue
+import re
+
+# MAPEO MAESTRO Y EXPLÍCITO (Basado en la lista completa que proporcionaste)
+MAPEO_MAESTRO = {
+    'BCG': {'nombre_biologico': 'BCG', 'dosis': 'Única', 'col_fecha': 'Fecha Vacunacion BCG',
+            'col_ips': 'IPS QUE VACUNA BCG'},
+    'ANTI HB': {'nombre_biologico': 'Hepatitis B', 'dosis': 'Recién Nacido', 'col_fecha': 'FECHA VACUNACION ANTI HB',
+                'col_ips': 'IPS QUE VACUNA HB'},
+    'PENTA 1 DOSIS': {'nombre_biologico': 'Pentavalente', 'dosis': 'Primera',
+                      'col_fecha': 'FECHA APLICACION PENTA 1 DOSIS', 'col_ips': 'IPS QUE VACUNA PENTA 1 DOSIS'},
+    'POLIO 1DOSIS': {'nombre_biologico': 'Polio', 'dosis': 'Primera', 'col_fecha': 'FECHA DE APLICACION POLIO 1DOSIS',
+                     'col_ips': 'IPS QUE VACUNA POLIO 1 DOSIS'},
+    'NEUMOCOCO 1 DOSIS': {'nombre_biologico': 'Neumococo', 'dosis': 'Primera',
+                          'col_fecha': 'FECHA APLICACION NEUMOCOCO 1 DOSIS',
+                          'col_ips': 'IPS QUE VACUNA NEUMOCOCO 1 DOSIS'},
+    'ROTA1 DOSIS': {'nombre_biologico': 'Rotavirus', 'dosis': 'Primera', 'col_fecha': 'FECHA APLICACION ROTA1 DOSIS',
+                    'col_ips': 'Fecha vacunacion IPS QUE VACUNA ROTA 1 DOSIS'},
+    'PENTA2 DOSIS': {'nombre_biologico': 'Pentavalente', 'dosis': 'Segunda',
+                     'col_fecha': 'FECHA APLICACION PENTA2 DOSIS', 'col_ips': 'IPS QUE VACUNA PENTA 2 DOSIS'},
+    'POLIO 2DOSIS': {'nombre_biologico': 'Polio', 'dosis': 'Segunda', 'col_fecha': 'FECHA APLICACION POLIO 2DOSIS',
+                     'col_ips': 'IPS QUE VACUNA POLIO 2DOSIS'},
+    'NEUMOCOCO 2 DOSIS': {'nombre_biologico': 'Neumococo', 'dosis': 'Segunda',
+                          'col_fecha': 'FECHA APLICACION NEUMOCOCO 2 DOSIS',
+                          'col_ips': 'IPS QUE VACUNA NEUMOCOCO 2 DOSIS'},
+    'ROTA 2 DOSIS': {'nombre_biologico': 'Rotavirus', 'dosis': 'Segunda', 'col_fecha': 'FECHA APLICACION ROTA 2 DOSIS',
+                     'col_ips': 'IPS QUE VACUNA ROTA 2 DOSIS'},
+    'PENTA 3DOSIS': {'nombre_biologico': 'Pentavalente', 'dosis': 'Tercera',
+                     'col_fecha': 'FECHA APLICACION PENTA 3DOSIS', 'col_ips': 'IPS QUE VACUNA PENTA 3DOSIS'},
+    'POLIO 3DOSIS': {'nombre_biologico': 'Polio', 'dosis': 'Tercera', 'col_fecha': 'FECHA APLICACION POLIO 3DOSIS',
+                     'col_ips': 'IPS QUE VACUNA POLIO 3DOSIS'},
+    'INFLUENZA 1 DOSIS': {'nombre_biologico': 'Influenza', 'dosis': 'Primera',
+                          'col_fecha': 'FECHA APLICACION INFLUENZA 1 DOSIS',
+                          'col_ips': 'IPS QUE VACUNA INFLUENZA 1 DOSIS'},
+    'INFLUENZA 2 DOSIS': {'nombre_biologico': 'Influenza', 'dosis': 'Segunda',
+                          'col_fecha': 'FECHA APLICACION INFLUENZA 2 DOSIS',
+                          'col_ips': 'IPS QUE VACUNA INFLUENZA 2 DOSIS'},
+    'INFLUENZA UNICA': {'nombre_biologico': 'Influenza', 'dosis': 'Única',
+                        'col_fecha': 'FECHA APLICACION INFLUENZA UNICA', 'col_ips': 'IPS QUE VACUNA INFLUENZA UNICA'},
+    'TV 1DOSIS': {'nombre_biologico': 'Triple Viral', 'dosis': 'Primera', 'col_fecha': 'FECHA APLICACION TV 1DOSIS',
+                  'col_ips': 'IPS QUE VACUNA TV 1DOSIS'},
+    'NEUMO 3DOSIS': {'nombre_biologico': 'Neumococo', 'dosis': 'Tercera', 'col_fecha': 'FECHA APLICACION NEUMO 3DOSIS',
+                     'col_ips': 'IPS QUE VACUNA NEUMO 3DOSIS'},
+    'HEPATITIS A': {'nombre_biologico': 'Hepatitis A', 'dosis': 'Única', 'col_fecha': 'FECHA APLICACION HEPATITIS A',
+                    'col_ips': 'IPS QUE VACUNA HEPATITIS A'},
+    'VARICELA': {'nombre_biologico': 'Varicela', 'dosis': 'Primera', 'col_fecha': 'FECHA APLICACION VARICELA',
+                 'col_ips': 'IPS QUE VACUNA VARICELA'},
+    'DPT 1REF': {'nombre_biologico': 'DPT', 'dosis': 'Primer Refuerzo', 'col_fecha': 'FECHA APLICACION DPT 1REF',
+                 'col_ips': 'IPS QUE VACUNA DPT 1REF'},
+    'POLIO 1REF': {'nombre_biologico': 'Polio', 'dosis': 'Primer Refuerzo', 'col_fecha': 'FECHA APLICACION POLIO 1REF',
+                   'col_ips': 'IPS QUE VACUNA POLIO 1REF'},
+    'FIEBRE A.': {'nombre_biologico': 'Fiebre Amarilla', 'dosis': 'Única', 'col_fecha': 'FECHA VACUNACION FIEBRE A.',
+                  'col_ips': 'IPS QUE VACUNA FIEBRE A.'},
+    'TV REF': {'nombre_biologico': 'Triple Viral', 'dosis': 'Refuerzo', 'col_fecha': 'FECHA APLICACION TV REF',
+               'col_ips': 'IPS QUE VACUNA TV REF'},
+    'POLIO 2REF': {'nombre_biologico': 'Polio', 'dosis': 'Segundo Refuerzo', 'col_fecha': 'FECHA APLICACION POLIO 2REF',
+                   'col_ips': 'IPS QUE VACUNA POLIO 2REF'},
+    'DPT 2REF': {'nombre_biologico': 'DPT', 'dosis': 'Segundo Refuerzo', 'col_fecha': 'FECHA APLICACION DPT 2REF',
+                 'col_ips': 'IPS QUE VACUNA DPT 2REF'},
+    'VARICELA REF': {'nombre_biologico': 'Varicela', 'dosis': 'Refuerzo', 'col_fecha': 'FECHA APLICACION VARICELA REF',
+                     'col_ips': 'IPS QUE VACUNA VARICELA REF'},
+}
+
+
+class App(customtkinter.CTk):
+    def __init__(self):
+        super().__init__()
+        self.title("Convertidor de Plantilla Excel a SGIR 🚀")
+        self.geometry("700x500")
+        self.archivo_origen_path, self.archivo_destino_path = "", ""
+        self.update_queue = queue.Queue()
+        self.grid_columnconfigure(0, weight=1);
+        self.grid_rowconfigure(3, weight=1)
+        self.frame_archivos = customtkinter.CTkFrame(self);
+        self.frame_archivos.grid(row=0, column=0, padx=20, pady=20, sticky="ew")
+        self.frame_archivos.grid_columnconfigure(1, weight=1)
+        self.boton_seleccionar_origen = customtkinter.CTkButton(self.frame_archivos,
+                                                                text="1. Seleccionar Archivo Excel...",
+                                                                command=self.seleccionar_origen)
+        self.boton_seleccionar_origen.grid(row=0, column=0, padx=10, pady=10)
+        self.label_origen = customtkinter.CTkLabel(self.frame_archivos, text="Ningún archivo seleccionado",
+                                                   text_color="gray");
+        self.label_origen.grid(row=0, column=1, padx=10, pady=10, sticky="w")
+        self.boton_seleccionar_destino = customtkinter.CTkButton(self.frame_archivos, text="2. Guardar SGIR como...",
+                                                                 command=self.seleccionar_destino)
+        self.boton_seleccionar_destino.grid(row=1, column=0, padx=10, pady=10)
+        self.label_destino = customtkinter.CTkLabel(self.frame_archivos, text="Ningún archivo seleccionado",
+                                                    text_color="gray");
+        self.label_destino.grid(row=1, column=1, padx=10, pady=10, sticky="w")
+        self.boton_convertir = customtkinter.CTkButton(self, text="🚀 Iniciar Conversión", height=40,
+                                                       font=("Arial", 16, "bold"), command=self.iniciar_conversion)
+        self.boton_convertir.grid(row=1, column=0, padx=20, pady=10, sticky="ew")
+        self.progressbar = customtkinter.CTkProgressBar(self);
+        self.progressbar.grid(row=2, column=0, padx=20, pady=10, sticky="ew");
+        self.progressbar.set(0)
+        self.textbox_log = customtkinter.CTkTextbox(self, state="disabled");
+        self.textbox_log.grid(row=3, column=0, padx=20, pady=(10, 20), sticky="nsew")
+        self.after(100, self.process_queue)
+
+    def seleccionar_origen(self):
+        path = filedialog.askopenfilename(title="Seleccionar archivo de cohortes",
+                                          filetypes=[("Archivos de Excel", "*.xlsx *.xls"),
+                                                     ("Todos los archivos", "*.*")])
+        if path: self.archivo_origen_path = path; self.label_origen.configure(text=path.split('/')[-1],
+                                                                              text_color="white")
+
+    def seleccionar_destino(self):
+        path = filedialog.asksaveasfilename(title="Guardar archivo SGIR como...", defaultextension=".xlsx",
+                                            filetypes=[("Archivo de Excel", "*.xlsx")])
+        if path: self.archivo_destino_path = path; self.label_destino.configure(text=path.split('/')[-1],
+                                                                                text_color="white")
+
+    def log(self, message):
+        self.textbox_log.configure(state="normal");
+        self.textbox_log.insert("end", message + "\n");
+        self.textbox_log.see("end");
+        self.textbox_log.configure(state="disabled")
+
+    def iniciar_conversion(self):
+        if not self.archivo_origen_path or not self.archivo_destino_path:
+            messagebox.showerror("Error", "Debe seleccionar un archivo de origen y una ruta de destino.");
+            return
+        self.boton_convertir.configure(state="disabled", text="Procesando...");
+        self.progressbar.set(0)
+        self.textbox_log.configure(state="normal");
+        self.textbox_log.delete("1.0", "end");
+        self.textbox_log.configure(state="disabled")
+        thread = threading.Thread(target=self.run_conversion_task, daemon=True);
+        thread.start()
+
+    def run_conversion_task(self):
+        try:
+            self.update_queue.put(("progress", 0.1));
+            self.update_queue.put(("log", "--- Iniciando conversión con mapeo exacto... ---"))
+
+            df_origen = pd.read_excel(self.archivo_origen_path, dtype=str, engine='openpyxl', header=0)
+            self.update_queue.put(("progress", 0.2));
+            self.update_queue.put(("log", f"✅ Archivo leído con {len(df_origen)} registros."))
+
+            # --- PASO 1: LIMPIEZA Y SANITIZACIÓN DE COLUMNAS ---
+            # Limpieza básica de nombres
+            cleaned_cols = [re.sub(r'\*+', '', str(col)).strip() for col in df_origen.columns]
+
+            # Lógica para renombrar duplicados
+            if pd.Series(cleaned_cols).duplicated().any():
+                self.update_queue.put(
+                    ("log", "⚠️ Se encontraron columnas duplicadas. Renombrando para evitar errores..."))
+                seen = {}
+                new_cols = []
+                for col in cleaned_cols:
+                    if col in seen:
+                        seen[col] += 1
+                        new_cols.append(f"{col}_{seen[col] - 1}")
+                    else:
+                        seen[col] = 1
+                        new_cols.append(col)
+                df_origen.columns = new_cols
+            else:
+                df_origen.columns = cleaned_cols
+
+            df_origen.fillna('', inplace=True)
+
+            # --- PASO 2: PROCESAMIENTO ITERATIVO Y ROBUSTO ---
+            lista_eventos_sgires = []
+            total_filas = len(df_origen)
+
+            for index, niño in df_origen.iterrows():
+                self.update_queue.put(("progress", (index + 1) / total_filas))
+
+                for vacuna, info in MAPEO_MAESTRO.items():
+                    col_fecha = info['col_fecha']
+                    col_ips = info['col_ips']
+
+                    if col_fecha in df_origen.columns and niño[col_fecha] != '':
+                        fecha_valor = niño[col_fecha]
+                        fecha_valida = pd.to_datetime(fecha_valor, errors='coerce')
+
+                        if pd.notna(fecha_valida):
+                            institucion = niño.get(col_ips, 'Dato no disponible')
+                            nombre_parts = [niño.get('P N MENOR VACU', ''), niño.get('S N MENOR VACU', ''),
+                                            niño.get('P A MENOR VAC', ''), niño.get('S AP MENOR VAC', '')]
+                            nombre_completo = ' '.join(part for part in nombre_parts if part and str(part).strip())
+
+                            evento = {'Cod_Dane_Dpto': '', 'Departamento': '', 'Cod_Dane_Mnp': '',
+                                      'Municipio': niño.get('MUN RESIDENCIA', ''), 'Institucion': institucion,
+                                      'Tipo_de_Documento': niño.get('TIPO DOC ID MENOR', ''),
+                                      'Documento': niño.get('DOC IDEN MENOR', ''), 'Nombre': nombre_completo,
+                                      'FechaAplicacion': fecha_valida.strftime('%d/%m/%Y'),
+                                      'FechaRegistro': pd.Timestamp.now().strftime('%d/%m/%Y'),
+                                      'Nombre_biologico': info['nombre_biologico'], 'Tipo_esquema': 'PAI',
+                                      'Dosis': info['dosis'], 'LoteBiologico': '', 'Aplicada': 1, 'Actualizacion': 0,
+                                      'NombreVacunador': ''}
+                            lista_eventos_sgires.append(evento)
+
+            self.update_queue.put(("progress", 0.9));
+            self.update_queue.put(("log", "📝 Estructurando archivo final..."))
+            df_destino = pd.DataFrame(lista_eventos_sgires)
+            orden_columnas_sgir = ['Cod_Dane_Dpto', 'Departamento', 'Cod_Dane_Mnp', 'Municipio', 'Institucion',
+                                   'Tipo_de_Documento', 'Documento', 'Nombre', 'FechaAplicacion', 'FechaRegistro',
+                                   'Nombre_biologico', 'Tipo_esquema', 'Dosis', 'LoteBiologico', 'Aplicada',
+                                   'Actualizacion', 'NombreVacunador']
+            if not df_destino.empty:
+                df_destino = df_destino.reindex(columns=orden_columnas_sgir)
+            else:
+                df_destino = pd.DataFrame(columns=orden_columnas_sgir)
+
+            df_destino.to_excel(self.archivo_destino_path, index=False)
+
+            self.update_queue.put(("progress", 1.0));
+            self.update_queue.put(("log", f"🎉 ¡Conversión exitosa! Se generaron {len(df_destino)} registros."))
+            self.update_queue.put(("log", f"El archivo fue guardado en: {self.archivo_destino_path}"))
+            self.update_queue.put(("finished", f"Proceso Completado\n\nSe generaron {len(df_destino)} registros."))
+
+        except Exception as e:
+            self.update_queue.put(("error", f"Ocurrió un error:\n\n{e}"))
+
+    def process_queue(self):
+        try:
+            while not self.update_queue.empty():
+                message_type, data = self.update_queue.get_nowait()
+                if message_type == "progress":
+                    self.progressbar.set(data)
+                elif message_type == "log":
+                    self.log(data)
+                elif message_type == "finished":
+                    self.boton_convertir.configure(state="normal", text="🚀 Iniciar Conversión");
+                    messagebox.showinfo("Proceso Completado", data)
+                elif message_type == "error":
+                    self.boton_convertir.configure(state="normal", text="🚀 Iniciar Conversión");
+                    messagebox.showerror("Error Inesperado", data)
+        finally:
+            self.after(100, self.process_queue)
+
+
+if __name__ == "__main__":
+    customtkinter.set_appearance_mode("dark");
+    customtkinter.set_default_color_theme("blue");
+    app = App();
+    app.mainloop()
